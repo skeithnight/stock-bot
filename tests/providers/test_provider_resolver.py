@@ -1,31 +1,57 @@
 import pytest
-from typing import Dict, Any
+from typing import Dict, Any, Type
 from idx_alpha.capabilities.models import CapabilityDefinition, LifecycleState, CapabilityCategory, OwnershipMetadata, AiDiscoveryMetadata, ExecutionMetadata, RoutingMetadata, ProviderRouting
 from idx_alpha.providers.registry import ProviderRegistry
+from idx_alpha.operations.registry import OperationRegistry
 from idx_alpha.providers.resolver import CapabilityResolver
 from idx_alpha.providers.models import ProviderHealth, ProviderStatus
+from idx_alpha.operations.interfaces import OperationInterface
 from idx_alpha.providers.exceptions import NoHealthyProviderError, UnsupportedCapabilityError, ProviderNotFoundError
 
-class MockProvider:
-    def __init__(self, pid: str, status: ProviderStatus, supports_cap: bool = True):
-        self._pid = pid
-        self._status = status
-        self._supports = supports_cap
+class MockHealthyClient:
+    __slots__ = ()
+    def provider_id(self) -> str: return "p1"
+    def health(self) -> ProviderHealth: return ProviderHealth(status=ProviderStatus.HEALTHY)
 
-    def provider_id(self) -> str:
-        return self._pid
+class MockDegradedClient:
+    __slots__ = ()
+    def provider_id(self) -> str: return "p1_degraded"
+    def health(self) -> ProviderHealth: return ProviderHealth(status=ProviderStatus.DEGRADED)
 
-    def supports(self, capability_id: str) -> bool:
-        return self._supports
+class MockSecondaryClient:
+    __slots__ = ()
+    def provider_id(self) -> str: return "p2"
+    def health(self) -> ProviderHealth: return ProviderHealth(status=ProviderStatus.HEALTHY)
 
-    def health(self) -> ProviderHealth:
-        return ProviderHealth(status=self._status)
+class MockOperation:
+    __slots__ = ("_client",)
+    def __init__(self, client): self._client = client
+    @classmethod
+    def capability_id(cls) -> str: return "test.cap"
+    @classmethod
+    def provider_id(cls) -> str: return "p1"
+    def estimate_cost(self, inputs): return 0.0
+    def execute(self, inputs): return {}
 
-    def estimate_cost(self, request: Dict[str, Any]) -> float:
-        return 0.0
+class MockOperationDegraded:
+    __slots__ = ("_client",)
+    def __init__(self, client): self._client = client
+    @classmethod
+    def capability_id(cls) -> str: return "test.cap"
+    @classmethod
+    def provider_id(cls) -> str: return "p1_degraded"
+    def estimate_cost(self, inputs): return 0.0
+    def execute(self, inputs): return {}
 
-    def execute(self, capability_id: str, inputs: Dict[str, Any]) -> Dict[str, Any]:
-        return {}
+class MockOperationSecondary:
+    __slots__ = ("_client",)
+    def __init__(self, client): self._client = client
+    @classmethod
+    def capability_id(cls) -> str: return "test.cap"
+    @classmethod
+    def provider_id(cls) -> str: return "p2"
+    def estimate_cost(self, inputs): return 0.0
+    def execute(self, inputs): return {}
 
 def create_cap_def(strategy: str, providers: list) -> CapabilityDefinition:
     return CapabilityDefinition(
@@ -42,28 +68,35 @@ def create_cap_def(strategy: str, providers: list) -> CapabilityDefinition:
     )
 
 def test_resolve_primary_healthy():
-    registry = ProviderRegistry()
-    registry.register(MockProvider("p1", ProviderStatus.HEALTHY))
+    p_registry = ProviderRegistry()
+    o_registry = OperationRegistry()
+    p_registry.register("p1", MockHealthyClient)
+    o_registry.register(MockOperation)
     
     cap = create_cap_def("primary_only", [ProviderRouting(id="p1", tier="primary")])
-    resolver = CapabilityResolver(registry)
+    resolver = CapabilityResolver(p_registry, o_registry)
     
-    resolved = resolver.resolve(cap)
-    assert resolved.provider_id() == "p1"
+    op_cls, p_cls = resolver.resolve(cap)
+    assert op_cls == MockOperation
+    assert p_cls == MockHealthyClient
 
 def test_resolve_primary_degraded_fallback():
-    registry = ProviderRegistry()
-    registry.register(MockProvider("p1", ProviderStatus.DEGRADED))
-    registry.register(MockProvider("p2", ProviderStatus.HEALTHY))
+    p_registry = ProviderRegistry()
+    o_registry = OperationRegistry()
+    p_registry.register("p1_degraded", MockDegradedClient)
+    o_registry.register(MockOperationDegraded)
+    p_registry.register("p2", MockSecondaryClient)
+    o_registry.register(MockOperationSecondary)
     
     cap = create_cap_def("fallback", [
-        ProviderRouting(id="p1", tier="primary"),
+        ProviderRouting(id="p1_degraded", tier="primary"),
         ProviderRouting(id="p2", tier="secondary")
     ])
-    resolver = CapabilityResolver(registry)
+    resolver = CapabilityResolver(p_registry, o_registry)
     
-    resolved = resolver.resolve(cap)
-    assert resolved.provider_id() == "p2"
+    op_cls, p_cls = resolver.resolve(cap)
+    assert p_cls == MockSecondaryClient
+    assert op_cls == MockOperationSecondary
 
 def test_resolve_removed_capability():
     cap = create_cap_def("primary_only", [ProviderRouting(id="p1", tier="primary")])
@@ -71,45 +104,34 @@ def test_resolve_removed_capability():
     d["lifecycle"] = LifecycleState.REMOVED
     cap_removed = CapabilityDefinition(**d)
     
-    resolver = CapabilityResolver(ProviderRegistry())
+    resolver = CapabilityResolver(ProviderRegistry(), OperationRegistry())
     with pytest.raises(UnsupportedCapabilityError):
         resolver.resolve(cap_removed)
 
 def test_resolve_no_healthy_providers():
-    registry = ProviderRegistry()
-    registry.register(MockProvider("p1", ProviderStatus.DEGRADED))
+    p_registry = ProviderRegistry()
+    o_registry = OperationRegistry()
+    p_registry.register("p1_degraded", MockDegradedClient)
+    o_registry.register(MockOperationDegraded)
     
-    cap = create_cap_def("primary_only", [ProviderRouting(id="p1", tier="primary")])
-    resolver = CapabilityResolver(registry)
+    cap = create_cap_def("primary_only", [ProviderRouting(id="p1_degraded", tier="primary")])
+    resolver = CapabilityResolver(p_registry, o_registry)
     
     with pytest.raises(NoHealthyProviderError):
         resolver.resolve(cap)
 
 def test_resolve_unsupported_strategy():
-    registry = ProviderRegistry()
     cap = create_cap_def("fastest", [])
-    resolver = CapabilityResolver(registry)
+    resolver = CapabilityResolver(ProviderRegistry(), OperationRegistry())
     
     with pytest.raises(NotImplementedError):
         resolver.resolve(cap)
 
-def test_resolve_provider_unsupported_capability():
-    registry = ProviderRegistry()
-    # Provider is healthy but does not support the capability
-    registry.register(MockProvider("p1", ProviderStatus.HEALTHY, supports_cap=False))
-    
-    cap = create_cap_def("primary_only", [ProviderRouting(id="p1", tier="primary")])
-    resolver = CapabilityResolver(registry)
-    
-    with pytest.raises(NoHealthyProviderError):
-        resolver.resolve(cap)
-
 def test_resolve_provider_missing():
-    registry = ProviderRegistry()
-    # Provider p1 is not registered
-    
+    p_registry = ProviderRegistry()
+    o_registry = OperationRegistry()
     cap = create_cap_def("primary_only", [ProviderRouting(id="p1", tier="primary")])
-    resolver = CapabilityResolver(registry)
+    resolver = CapabilityResolver(p_registry, o_registry)
     
     with pytest.raises(NoHealthyProviderError):
         resolver.resolve(cap)
