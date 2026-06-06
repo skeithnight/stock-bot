@@ -1,0 +1,15 @@
+FROM python:3.11-slim
+
+WORKDIR /app
+
+ENV PYTHONDONTWRITEBYTECODE 1
+ENV PYTHONUNBUFFERED 1
+
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+COPY ./stock_worker /app/stock_worker
+COPY ./shared /app/shared
+COPY ./stock_db /app/stock_db
+
+CMD ["celery", "-A", "stock_worker.celery_app.app", "worker", "--loglevel=info"]

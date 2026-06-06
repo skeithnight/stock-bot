@@ -1,0 +1,40 @@
+capability_id: market.price.historical
+version: 1.0.0
+category: market_data
+lifecycle: active
+
+ownership:
+  team: quantitative_research
+  maintainer: qa_automation
+
+ai_discovery:
+  description: "Fetches historical daily adjusted close prices for a given equity symbol."
+  context: "Use for volatility calculations. Do not use for intraday latency logic."
+  examples:
+    - input: {"symbol": "AAPL", "start": "2023-01-01", "end": "2023-12-31"}
+
+execution:
+  timeout_seconds: 30
+  retry_policy: exponential_backoff
+  max_retries: 3
+  idempotent: true
+
+routing:
+  strategy: fallback
+  providers:
+    - id: polygon
+      tier: primary
+    - id: yfinance
+      tier: secondary
+
+inputs_schema:
+  type: object
+  properties:
+    symbol: { type: string }
+    start: { type: string, format: date }
+  required: [symbol, start]
+
+outputs_schema:
+  type: array
+  items:
+    type: object

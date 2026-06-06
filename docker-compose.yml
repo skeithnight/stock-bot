@@ -1,0 +1,83 @@
+version: "3.8"
+
+services:
+  redis:
+    image: redis:7-alpine
+    command: redis-server --appendonly yes
+    networks:
+      - quant_network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    volumes:
+      - redis_data:/data
+
+  api-control-plane:
+    build: .
+    command: uvicorn idx_alpha.api.main:app --host 0.0.0.0 --port 8000
+    ports:
+      - "8000:8000"
+    environment:
+      - IDX_REDIS_URL=redis://redis:6379/0
+      - IDX_BROKER_URL=redis://redis:6379/0
+      - USE_REDIS_IDEMPOTENCY=1
+      - 'IDX_API_KEYS={"admin_key_123": {"user_id": "admin_user", "roles": ["admin", "researcher", "operator"]}, "researcher_key_456": {"user_id": "researcher_user", "roles": ["researcher", "operator"]}}'
+    networks:
+      - quant_network
+    volumes:
+      - quant_artifacts:/data
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  worker-research:
+    build: .
+    command: celery -A idx_alpha.api.worker worker -Q research --concurrency=1 --max-tasks-per-child=10 --loglevel=info
+    environment:
+      - IDX_REDIS_URL=redis://redis:6379/0
+      - IDX_BROKER_URL=redis://redis:6379/0
+    networks:
+      - quant_network
+    volumes:
+      - quant_artifacts:/data
+    depends_on:
+      redis:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+    healthcheck:
+      test: ["CMD", "celery", "-A", "idx_alpha.api.worker", "inspect", "ping", "-d", "celery@$HOSTNAME"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  beat-research:
+    build: .
+    command: celery -A idx_alpha.api.worker beat --loglevel=info
+    environment:
+      - IDX_REDIS_URL=redis://redis:6379/0
+      - IDX_BROKER_URL=redis://redis:6379/0
+    networks:
+      - quant_network
+    volumes:
+      - quant_artifacts:/data
+    depends_on:
+      redis:
+        condition: service_healthy
+
+networks:
+  quant_network:
+    driver: bridge
+
+volumes:
+  quant_artifacts:
+  redis_data:

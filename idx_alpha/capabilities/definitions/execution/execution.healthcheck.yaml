@@ -1,0 +1,36 @@
+capability_id: execution.healthcheck
+version: 1.0.0
+category: execution
+lifecycle: deprecated
+
+ownership:
+  team: platform
+  maintainer: sre_team
+
+ai_discovery:
+  description: "Basic health probe."
+  context: "Legacy ping. Use the new /health API instead."
+  examples:
+    - input: {}
+
+execution:
+  timeout_seconds: 5
+  retry_policy: none
+  max_retries: 0
+  idempotent: true
+
+routing:
+  strategy: random
+  providers:
+    - id: local_ping
+      tier: primary
+
+inputs_schema:
+  type: object
+  properties: {}
+  required: []
+
+outputs_schema:
+  type: object
+  properties:
+    status: { type: string }

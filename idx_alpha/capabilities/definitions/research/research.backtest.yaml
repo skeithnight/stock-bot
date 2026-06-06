@@ -1,0 +1,37 @@
+capability_id: research.backtest
+version: 1.0.0
+category: research
+lifecycle: experimental
+
+ownership:
+  team: core_engine
+  maintainer: algorithm_team
+
+ai_discovery:
+  description: "Runs the proprietary monolithic backtest engine for portfolio optimization."
+  context: "Takes heavy compute. Only run for end-of-day reconciliation."
+  examples:
+    - input: {"universe": ["AAPL", "GOOG"], "start_date": "2023-01-01", "end_date": "2023-12-31"}
+
+execution:
+  timeout_seconds: 3600
+  retry_policy: none
+  max_retries: 0
+  idempotent: false
+
+routing:
+  strategy: dedicated
+  providers:
+    - id: proprietary_orchestrator
+      tier: primary
+
+inputs_schema:
+  type: object
+  properties:
+    universe: { type: array }
+    start_date: { type: string, format: date }
+    end_date: { type: string, format: date }
+  required: [universe, start_date, end_date]
+
+outputs_schema:
+  type: object

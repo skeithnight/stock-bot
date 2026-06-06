@@ -1,0 +1,16 @@
+FROM python:3.11-slim
+
+WORKDIR /app
+
+ENV PYTHONDONTWRITEBYTECODE 1
+ENV PYTHONUNBUFFERED 1
+
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+COPY ./stock_mcp /app/stock_mcp
+COPY ./shared /app/shared
+COPY ./stock_db /app/stock_db
+
+# Use the MCP CLI or standard python execution
+CMD ["mcp", "run", "stock_mcp/server.py"]

@@ -1,0 +1,2 @@
+CREATE DATABASE stock_db;
+GRANT ALL PRIVILEGES ON DATABASE stock_db TO admin;
