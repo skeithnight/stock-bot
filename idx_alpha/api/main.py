@@ -2,7 +2,7 @@ from fastapi import FastAPI, Depends, Request
 from fastapi.responses import JSONResponse
 import structlog
 from idx_alpha.observability.config import configure_logging, get_logger
-from idx_alpha.api.routers import health, experiments
+from idx_alpha.api.routers import health, experiments, capabilities, providers, executions, workers
 from idx_alpha.api.middleware import TraceContextMiddleware
 
 # Initialize structlog natively to override standard logging
@@ -21,6 +21,10 @@ app.add_middleware(TraceContextMiddleware)
 # Include Routers
 app.include_router(health.router)
 app.include_router(experiments.router)
+app.include_router(capabilities.router)
+app.include_router(providers.router)
+app.include_router(executions.router)
+app.include_router(workers.router)
 
 @app.on_event("startup")
 async def startup_event():

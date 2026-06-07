@@ -14,7 +14,21 @@ def test_yfinance_operation_cost():
 def test_yfinance_operation_execute():
     client = YFinanceClient()
     operation = YFinanceHistoricalPriceOperation(client)
-    result = operation.execute({"symbol": "AAPL"})
-    assert result["symbol"] == "AAPL"
-    assert len(result["data"]) > 0
-    assert result["data"][0]["adjusted_close"] == 150.0
+    
+    with pytest.MonkeyPatch.context() as m:
+        # Mock the factory to return a dummy service
+        from unittest.mock import MagicMock
+        import pandas as pd
+        
+        mock_service = MagicMock()
+        mock_df = pd.DataFrame({"date": [pd.Timestamp("2023-01-01")], "adjusted_close": [150.0]})
+        mock_service.fetch_historical_prices.return_value = mock_df
+        
+        m.setattr("idx_alpha.operations.implementations.yfinance_historical_price_operation.create_market_data_service", lambda: mock_service)
+        
+        result = operation.execute({"symbol": "AAPL"})
+        
+        assert result["symbol"] == "AAPL"
+        assert len(result["data"]) > 0
+        assert result["data"][0]["adjusted_close"] == 150.0
+

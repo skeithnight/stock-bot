@@ -19,3 +19,30 @@ def get_current_user(security_scopes: SecurityScopes, request: Request) -> UserC
 def get_store() -> ResearchStore:
     base_path = get_data_base_path()
     return ResearchStore(base_path)
+
+# Mocked singletons for now
+from idx_alpha.capabilities.registry import CapabilityRegistry
+from idx_alpha.providers.registry import ProviderRegistry
+from idx_alpha.artifacts.registry import ArtifactRegistry
+from idx_alpha.operations.workers import WorkerRegistry
+import os
+
+_capability_registry = CapabilityRegistry()
+_provider_registry = ProviderRegistry()
+# Need a DB path for artifact registry
+db_path = os.environ.get("IDX_ALPHA_DB_PATH", "idx_alpha.db")
+_artifact_registry = ArtifactRegistry(db_path)
+# Worker registry using a local redis mock for now, or fallback to real
+_worker_registry = WorkerRegistry()
+
+def get_capability_registry() -> CapabilityRegistry:
+    return _capability_registry
+
+def get_provider_registry() -> ProviderRegistry:
+    return _provider_registry
+
+def get_artifact_registry() -> ArtifactRegistry:
+    return _artifact_registry
+
+def get_worker_registry() -> WorkerRegistry:
+    return _worker_registry

@@ -1,40 +1,44 @@
 from enum import Enum
-from pydantic import BaseModel, Field
-from typing import Dict, Any, Optional
+from typing import Dict, Any, List, Optional
+from datetime import datetime
+from pydantic import BaseModel
 
-class ProviderStatus(str, Enum):
-    HEALTHY = "healthy"
-    DEGRADED = "degraded"
-    UNAVAILABLE = "unavailable"
+class ProviderCapability(str, Enum):
+    PRICE_HISTORY = "PRICE_HISTORY"
+    CORPORATE_ACTIONS = "CORPORATE_ACTIONS"
+    FUNDAMENTALS = "FUNDAMENTALS"
 
-class RoutingStrategy(str, Enum):
-    PRIMARY_ONLY = "primary_only"
-    FALLBACK = "fallback"
-    CHEAPEST = "cheapest"
-    FASTEST = "fastest"
+class ProviderMetadata(BaseModel):
+    id: str
+    name: str
+    api_version: str
+    adapter_version: str
+    supported_capabilities: List[ProviderCapability]
 
-class ProviderHealth(BaseModel):
-    status: ProviderStatus
-    latency_ms: Optional[float] = None
-    message: Optional[str] = None
-
-    class Config:
-        extra = "forbid"
-        frozen = True
-
-class ProviderExecutionMetadata(BaseModel):
-    cost_usd: float = 0.0
-    latency_ms: float = 0.0
-    rate_limit_remaining: Optional[int] = None
-
-    class Config:
-        extra = "forbid"
-        frozen = True
-
-class ProviderDefinition(BaseModel):
+class ProviderProvenance(BaseModel):
     provider_id: str
-    description: str
-    
-    class Config:
-        extra = "forbid"
-        frozen = True
+    api_version: str
+    provider_adapter_version: str
+    retrieved_at_utc: datetime
+    fetch_parameters: Dict[str, Any]
+    selection_policy_rule: str
+
+class PriceHistoryRequest(BaseModel):
+    symbols: List[str]
+    start_date: str
+    end_date: str
+    resolution: str = "1d"
+    adjusted: bool = True
+
+class AvailabilityState(str, Enum):
+    UNKNOWN = "UNKNOWN"
+    UP = "UP"
+    DOWN = "DOWN"
+
+class HealthMetadata(BaseModel):
+    provider_id: str
+    availability: AvailabilityState
+    success_count: int
+    error_count: int
+    last_latency_ms: float
+    last_call_time_utc: Optional[datetime]

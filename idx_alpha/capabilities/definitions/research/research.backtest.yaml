@@ -20,9 +20,9 @@ execution:
   idempotent: false
 
 routing:
-  strategy: dedicated
+  strategy: primary_only
   providers:
-    - id: proprietary_orchestrator
+    - id: internal_research
       tier: primary
 
 inputs_schema:

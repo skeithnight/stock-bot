@@ -1,12 +1,13 @@
 from typing import Dict, Any
 from idx_alpha.operations.interfaces import OperationInterface
-from idx_alpha.providers.clients.yfinance_client import YFinanceClient
+from idx_alpha.market_data.factory import create_market_data_service
+import pandas as pd
 
 class YFinanceHistoricalPriceOperation:
-    __slots__ = ("_client",)
+    __slots__ = ()
 
-    def __init__(self, client: YFinanceClient):
-        self._client = client
+    def __init__(self, *args, **kwargs):
+        pass
 
     @classmethod
     def capability_id(cls) -> str:
@@ -20,11 +21,18 @@ class YFinanceHistoricalPriceOperation:
         return 0.0
 
     def execute(self, inputs: Dict[str, Any]) -> Dict[str, Any]:
-        # Proof-of-concept execution using self._client implicitly
         symbol = inputs.get("symbol", "UNKNOWN")
+        start = inputs.get("start", "2023-01-01")
+        end = inputs.get("end", "2023-01-31")
+        
+        service = create_market_data_service()
+        df = service.fetch_historical_prices(symbol, start, end)
+        
+        # Format date back to string for JSON serialization
+        if "date" in df.columns:
+            df["date"] = df["date"].dt.strftime("%Y-%m-%d")
+            
         return {
             "symbol": symbol,
-            "data": [
-                {"date": "2023-01-01", "adjusted_close": 150.0}
-            ]
+            "data": df.to_dict(orient="records")
         }
